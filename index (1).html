@@ -2,107 +2,101 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Realistic Primitive Pet</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Petting Simulator</title>
     <style>
-        body { margin: 0; background: #050505; overflow: hidden; }
-        #label { position: absolute; top: 20px; width: 100%; text-align: center; color: #777; font-family: monospace; pointer-events: none; }
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: sans-serif; }
+        #instructions { position: absolute; top: 20px; width: 100%; text-align: center; color: white; pointer-events: none; }
     </style>
 </head>
 <body>
-    <div id="label">CLICK TO PET</div>
+    <div id="instructions">Click the dog to pet it!</div>
+
     <script type="importmap">
-        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
     </script>
 
     <script type="module">
         import * as THREE from 'three';
 
+        // --- Setup Scene ---
         const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-        camera.position.set(4, 3, 6);
-
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.enabled = true;
+        renderer.setPixelRatio(window.devicePixelRatio);
         document.body.appendChild(renderer.domElement);
 
-        // --- Studio Lighting ---
-        const ambient = new THREE.AmbientLight(0xffffff, 0.2);
-        scene.add(ambient);
+        // --- Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(5, 5, 5);
+        scene.add(dirLight);
 
-        const spot = new THREE.SpotLight(0xffffff, 100);
-        spot.position.set(5, 5, 5);
-        spot.castShadow = true;
-        scene.add(spot);
-
-        // --- Audio ---
+        // --- Audio Setup ---
         const listener = new THREE.AudioListener();
         camera.add(listener);
-        const bark = new THREE.Audio(listener);
-        new THREE.AudioLoader().load('dragon-studio-dog-bark-382732.mp3', (buffer) => {
-            bark.setBuffer(buffer);
+        const barkSound = new THREE.Audio(listener);
+        const audioLoader = new THREE.AudioLoader();
+        
+        // Load your specific audio file
+        audioLoader.load('dragon-studio-dog-bark-382732.mp3', (buffer) => {
+            barkSound.setBuffer(buffer);
+            barkSound.setVolume(0.5);
         });
 
-        // --- Realistic Box-Dog Construction ---
-        const dog = new THREE.Group();
-        const furMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.4, metalness: 0.1 });
-        const darkMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+        // --- The "Dog" (Simple 3D Placeholder) ---
+        // For a "very realistic" experience, you would use GLTFLoader to import a .gltf dog model
+        const dogGroup = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1, 0.6, 1.5), new THREE.MeshStandardMaterial({ color: 0x8b4513 }));
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: 0x8b4513 }));
+        head.position.set(0, 0.4, 0.7);
+        dogGroup.add(body, head);
+        scene.add(dogGroup);
 
-        // Body
-        const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 2), furMat);
-        body.castShadow = true;
-        dog.add(body);
+        camera.position.set(2, 2, 3);
+        camera.lookAt(0, 0, 0);
 
-        // Head & Snout
-        const headGroup = new THREE.Group();
-        headGroup.position.set(0, 0.6, 1.1);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), furMat);
-        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.5), furMat);
-        snout.position.set(0, -0.1, 0.5);
-        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.1), darkMat);
-        nose.position.set(0, 0, 0.76);
-        headGroup.add(head, snout, nose);
-        dog.add(headGroup);
-
-        // Ears
-        const earL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.1), furMat);
-        earL.position.set(0.3, 0.4, 0);
-        const earR = earL.clone();
-        earR.position.x = -0.3;
-        headGroup.add(earL, earR);
-
-        // Legs
-        const legGeo = new THREE.BoxGeometry(0.25, 0.8, 0.25);
-        const positions = [[0.4, -0.7, 0.7], [-0.4, -0.7, 0.7], [0.4, -0.7, -0.7], [-0.4, -0.7, -0.7]];
-        positions.forEach(pos => {
-            const leg = new THREE.Mesh(legGeo, furMat);
-            leg.position.set(...pos);
-            leg.castShadow = true;
-            dog.add(leg);
-        });
-
-        scene.add(dog);
-
-        // --- Interaction ---
+        // --- Click/Pet Detection ---
         const raycaster = new THREE.Raycaster();
-        window.addEventListener('mousedown', (e) => {
-            const mouse = new THREE.Vector2((e.clientX/window.innerWidth)*2-1, -(e.clientY/window.innerHeight)*2+1);
+        const mouse = new THREE.Vector2();
+
+        window.addEventListener('mousedown', (event) => {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
             raycaster.setFromCamera(mouse, camera);
-            if (raycaster.intersectObject(dog, true).length > 0) {
-                if (bark.isPlaying) bark.stop();
-                bark.play();
-                dog.scale.set(1.1, 1.1, 1.1);
-                setTimeout(() => dog.scale.set(1,1,1), 100);
+            const intersects = raycaster.intersectObjects(scene.children, true);
+
+            if (intersects.length > 0) {
+                if (barkSound.isPlaying) barkSound.stop();
+                barkSound.play();
+                
+                // Visual feedback (small hop)
+                dogGroup.position.y = 0.2;
+                setTimeout(() => dogGroup.position.y = 0, 100);
             }
         });
 
+        // --- Animation Loop ---
         function animate() {
             requestAnimationFrame(animate);
-            // Subtle "breathing" animation
-            dog.scale.y = 1 + Math.sin(Date.now() * 0.002) * 0.02;
             renderer.render(scene, camera);
         }
         animate();
+
+        // Handle Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
     </script>
 </body>
 </html>
